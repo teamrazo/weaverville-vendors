@@ -29,13 +29,13 @@ export const EVENTS: Record<string, VendorEvent> = {
   mountain_magic: {
     id: 'mountain_magic',
     name: 'Mountain Magic Christmas',
-    date: 'December 2026 (TBD)',
-    time: 'TBD',
+    date: 'Friday, November 27 and Saturdays December 5, 12 and 19, 2026',
+    time: 'Merchants 11:00 AM to 5:00 PM',
     feeCents: 2500,
     options: [
-      { id: 'one_day', label: '1 Day', detail: 'One day of the event', feeCents: 2500, asksDays: true },
-      { id: 'two_days', label: '2 Days', detail: 'Any two days of the event', feeCents: 5000, asksDays: true },
-      { id: 'full_event', label: 'Entire Event', detail: 'Every day of the event', feeCents: 7500 },
+      { id: 'one_day', label: '1 Day', detail: 'Any one of the four dates', feeCents: 2500, asksDays: true },
+      { id: 'two_days', label: '2 Days', detail: 'Any two of the four dates', feeCents: 5000, asksDays: true },
+      { id: 'full_event', label: 'Entire Event', detail: 'All four dates: Nov 27, Dec 5, Dec 12 and Dec 19', feeCents: 7500 },
     ],
     booths: ['Indoor Hall Space', 'Outdoor Booth Space'],
     tagSlug: 'mountain-magic-2026'
