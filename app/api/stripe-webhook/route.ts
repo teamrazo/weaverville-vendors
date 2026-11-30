@@ -71,5 +71,20 @@ export async function POST(req: Request) {
   );
 
   console.log('[stripe-webhook] Vendor fee synced to HighLevel', { paymentIntent: pi.id, contactId });
+
+  // Staff alerts (email, Slack, text) are sent by the Chamber site, which confirms the
+  // payment with Stripe first. Best effort: never fail the webhook over an alert.
+  try {
+    const res = await fetch('https://weavervilleca.org/api/alerts/vendor-payment', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ paymentIntentId: pi.id }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) console.error('[stripe-webhook] Staff alert failed', res.status);
+  } catch (err: any) {
+    console.error('[stripe-webhook] Staff alert failed', err?.message);
+  }
+
   return NextResponse.json({ received: true });
 }
