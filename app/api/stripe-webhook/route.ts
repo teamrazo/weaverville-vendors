@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import Stripe from 'stripe';
-import { GHL_TAGS, updateGhlTags, upsertGhlContact } from '../../lib/ghl';
+import { GHL_TAGS, raiseStaffAlert, updateGhlTags, upsertGhlContact } from '../../lib/ghl';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -72,19 +72,24 @@ export async function POST(req: Request) {
 
   console.log('[stripe-webhook] Vendor fee synced to HighLevel', { paymentIntent: pi.id, contactId });
 
-  // Staff alerts (email, Slack, text) are sent by the Chamber site, which confirms the
-  // payment with Stripe first. Best effort: never fail the webhook over an alert.
-  try {
-    const res = await fetch('https://weavervilleca.org/api/alerts/vendor-payment', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ paymentIntentId: pi.id }),
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!res.ok) console.error('[stripe-webhook] Staff alert failed', res.status);
-  } catch (err: any) {
-    console.error('[stripe-webhook] Staff alert failed', err?.message);
-  }
+  // Staff alert (email, text, Slack) runs in HighLevel. Stripe retries are rare and
+  // only resend the alert, so no extra bookkeeping.
+  await raiseStaffAlert(
+    contactId,
+    `Vendor paid: ${m.businessName || m.contactName || email}, ${m.eventName || 'event'}`,
+    [
+      ['Event', [m.eventName, m.eventDate].filter(Boolean).join(', ')],
+      ['Option', m.feeOptionLabel],
+      ['Preferred days', m.preferredDays],
+      ['Booth', m.boothType],
+      ['Business', m.businessName],
+      ['Name', m.contactName],
+      ['Email', email],
+      ['Phone', m.phone],
+      ['Address', [m.address, m.city, m.state, m.zip].filter(Boolean).join(', ')],
+      ['Paid', `$${(pi.amount_received / 100).toFixed(2)}`],
+    ].filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join('\n')
+  );
 
   return NextResponse.json({ received: true });
 }

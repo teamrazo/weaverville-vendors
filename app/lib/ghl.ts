@@ -133,3 +133,50 @@ export async function updateGhlTags(contactId: string, add: string[], remove: st
   await call('POST', add);
   await call('DELETE', remove);
 }
+
+/**
+ * Staff alert, handled by the HighLevel workflow "WCOC | Staff Alerts | Website"
+ * (email to the board, text to Jesse, Slack #client-wcoc). Same contract as weavervilleca.org:
+ * write "Staff Alert Title" and "Staff Alert Details", then remove and re-add
+ * "trigger - staff alert - website" so the workflow fires for repeat vendors too. Never throws.
+ */
+export const STAFF_ALERT_TAG = 'trigger - staff alert - website';
+
+async function staffAlertFieldIds(apiKey: string, locationId: string) {
+  const want = ['Staff Alert Title', 'Staff Alert Details'];
+  const res = await fetch(`${GHL_BASE}/locations/${locationId}/customFields?model=contact`, { headers: ghlHeaders(apiKey) });
+  const list = res.ok ? ((await res.json()) as { customFields?: Array<{ id: string; name: string }> }).customFields || [] : [];
+  const ids: Record<string, string> = {};
+  for (const name of want) {
+    const found = list.find((f) => f.name.trim().toLowerCase() === name.toLowerCase());
+    if (found) { ids[name] = found.id; continue; }
+    const made = await fetch(`${GHL_BASE}/locations/${locationId}/customFields`, {
+      method: 'POST', headers: ghlHeaders(apiKey), body: JSON.stringify({ name, dataType: 'TEXT', model: 'contact' }),
+    });
+    const body = made.ok ? ((await made.json()) as { customField?: { id: string }; id?: string }) : {};
+    const id = body.customField?.id || body.id;
+    if (id) ids[name] = id;
+  }
+  return ids;
+}
+
+export async function raiseStaffAlert(contactId: string, title: string, details: string) {
+  const { apiKey, locationId } = ghlConfig();
+  if (!apiKey || !contactId) return false;
+  try {
+    const ids = await staffAlertFieldIds(apiKey, locationId);
+    const customFields = [
+      ids['Staff Alert Title'] ? { id: ids['Staff Alert Title'], field_value: title.slice(0, 120) } : null,
+      ids['Staff Alert Details'] ? { id: ids['Staff Alert Details'], field_value: details.slice(0, 3000) } : null,
+    ].filter(Boolean);
+    if (customFields.length) {
+      await fetch(`${GHL_BASE}/contacts/${contactId}`, { method: 'PUT', headers: ghlHeaders(apiKey), body: JSON.stringify({ customFields }) });
+    }
+    await updateGhlTags(contactId, [], [STAFF_ALERT_TAG]);
+    await updateGhlTags(contactId, [STAFF_ALERT_TAG]);
+    return true;
+  } catch (err: any) {
+    console.error('[ghl] Staff alert failed', { contactId, message: err?.message });
+    return false;
+  }
+}
